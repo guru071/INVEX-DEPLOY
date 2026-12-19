@@ -1,0 +1,61 @@
+# Backend-only 24/7 Docker Compose stack for AWS EC2 (Vercel hosts INVEX-WEB, Supabase hosts PostgreSQL).
+# Run from the parent /opt/invex directory or inside /opt/invex/deploy:
+#   docker compose -f docker-compose.backend.yml up -d --build
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  invex-python:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.python
+    env_file: .env
+    restart: unless-stopped
+
+  invex-java:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.java
+    env_file:
+      - .env
+      - ../INVEX-JAVA/.env.prod
+    depends_on:
+      - redis
+      - invex-python
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  invex-background:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.background
+    env_file: .env
+    depends_on:
+      - redis
+      - invex-java
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - invex-java
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      INVEX_API_DOMAIN: ${INVEX_API_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile.api:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  caddy_data:
+  caddy_config:
