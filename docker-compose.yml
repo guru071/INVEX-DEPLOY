@@ -1,0 +1,46 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  invex-python:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.python
+    env_file: .env
+    restart: unless-stopped
+
+  invex-java:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.java
+    env_file:
+      - .env
+      - ../INVEX-JAVA/.env.prod
+    depends_on:
+      - redis
+      - invex-python
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  invex-background:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.background
+    env_file: .env
+    depends_on:
+      - invex-java
+    restart: unless-stopped
+
+  invex-web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_PUBLIC_SITE_URL: ${VITE_PUBLIC_SITE_URL:-}
+    depends_on:
+      - invex-java
+    ports:
+      - "80:80"
+    restart: unless-stopped
